@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: '스유리',
+  title: '주하 JUHA',
   icons: [{ rel: 'icon', url: '/logo.png' }],
 }
 
