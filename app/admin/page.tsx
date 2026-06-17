@@ -37,7 +37,7 @@ export default function AdminLogin() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-950">
       <div className="bg-gray-900 p-8 rounded-2xl shadow-xl w-full max-w-sm">
-        <h1 className="text-2xl font-bold text-white text-center mb-2">스유리</h1>
+        <h1 className="text-2xl font-bold text-white text-center mb-2">주하</h1>
         <p className="text-gray-400 text-center text-sm mb-6">관리자 페이지</p>
         <input
           type="password"
