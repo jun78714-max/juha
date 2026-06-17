@@ -167,7 +167,7 @@ export default function StreamerDashboard() {
       )}
       <header className={`border-b px-6 py-4 flex items-center justify-between ${lightMode ? 'bg-white border-gray-200' : 'bg-gray-900 border-gray-800'}`}>
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold">주하 숙제</h1>
+          <h1 className="text-xl font-bold">주하 JUHA</h1>
           {isAdmin && onlineUsers.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               {onlineUsers.map(u => (
