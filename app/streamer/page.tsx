@@ -24,30 +24,12 @@ export default function StreamerLogin() {
   }
 
   const handleLogin = async () => {
-    if (!password.trim()) {
-      setError('비밀번호를 입력해주세요.')
+    if (!username.trim() || !password.trim()) {
+      setError('닉네임과 비밀번호를 입력해주세요.')
       return
     }
     setLoading(true)
     setError('')
-
-    // chat_guest 비밀코드 먼저 체크
-    const { data: chatCode } = await supabase
-      .from('passwords')
-      .select('password, is_active')
-      .eq('role', 'chat_guest')
-      .single()
-
-    if (chatCode && chatCode.password === password.trim() && chatCode.is_active) {
-      router.push('/streamer/chat-only')
-      return
-    }
-
-    if (!username.trim()) {
-      setError('닉네임과 비밀번호를 입력해주세요.')
-      setLoading(false)
-      return
-    }
 
     const { data, error } = await supabase
       .from('users')
@@ -62,10 +44,6 @@ export default function StreamerLogin() {
       return
     }
 
-    if (data.role === 'chat_guest') {
-      router.push('/streamer/chat-only')
-      return
-    }
     if (data.role === 'admin') {
       sessionStorage.setItem('role', 'admin')
       sessionStorage.setItem('username', '관리자')
@@ -99,7 +77,7 @@ export default function StreamerLogin() {
         <div className="flex justify-center mb-4">
           <img src="/logo.png" alt="로고" className="w-20 h-20 rounded-full object-cover" />
         </div>
-        <h1 className={`text-2xl font-bold text-center mb-2 ${lm ? 'text-gray-900' : 'text-white'}`}>스유리</h1>
+        <h1 className={`text-2xl font-bold text-center mb-2 ${lm ? 'text-gray-900' : 'text-white'}`}>주하</h1>
         <p className={`text-center text-sm mb-6 ${lm ? 'text-gray-500' : 'text-gray-400'}`}>관계자 외 출입금지</p>
         <input
           type="text"

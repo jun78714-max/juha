@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase'
 import { Calendar, MessageCircle, Music, Handshake, Monitor, Gamepad2 } from 'lucide-react'
 
 const tabs = [
+  { id: 'schedule', label: '일정', icon: Calendar, iconCustom: false },
   { id: 'gaenban', label: '갠방', icon: Monitor, iconCustom: false },
   { id: 'sunicon', label: '수니콘', icon: Music, iconCustom: false },
   { id: 'dopamine', label: '도파민', icon: Gamepad2, iconCustom: false },
@@ -19,12 +20,11 @@ const tabs = [
 ]
 
 export default function StreamerDashboard() {
-  const [activeTab, setActiveTab] = useState('gaenban')
-  const [visibleTabs, setVisibleTabs] = useState<string[]>(['gaenban', 'sunicon', 'dopamine', 'promise', 'requests'])
+  const [activeTab, setActiveTab] = useState('schedule')
+  const [visibleTabs, setVisibleTabs] = useState<string[]>(['schedule', 'gaenban', 'sunicon', 'dopamine', 'promise', 'requests'])
   const [showTalk, setShowTalk] = useState(true)
   const [popup, setPopup] = useState<string | null>(null)
   const [showChat, setShowChat] = useState(false)
-  const [showCoinPopup, setShowCoinPopup] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const lastReadAtRef = useRef<string>('')
   const [lightMode, setLightMode] = useState(false)
@@ -50,8 +50,7 @@ export default function StreamerDashboard() {
   }
 
   useEffect(() => {
-    console.log('활성 채널 수:', (supabase as any).getChannels?.()?.length ?? 'N/A')
-    setActiveTab(localStorage.getItem('activeTab') || 'gaenban')
+    setActiveTab(localStorage.getItem('activeTab') || 'schedule')
     setLightMode(localStorage.getItem('lightMode') === 'true')
     lastReadAtRef.current = localStorage.getItem('chatLastReadAt') || ''
     const role = sessionStorage.getItem('role')
@@ -65,9 +64,9 @@ export default function StreamerDashboard() {
     fetchUnread()
     supabase.from('tab_visibility').select('*').then(({ data }) => {
       if (data) {
-        const visible = data.filter((r: any) => r.visible !== false).map((r: any) => r.tab_id)
+        const visible = data.filter((r: any) => r.visible !== false).map((r: any) => r.tab_key)
         if (visible.length > 0) setVisibleTabs(visible)
-        const talkRow = data.find((r: any) => r.tab_id === 'talk')
+        const talkRow = data.find((r: any) => r.tab_key === 'talk')
         if (talkRow) setShowTalk(talkRow.visible !== false)
       }
     })
@@ -98,9 +97,7 @@ export default function StreamerDashboard() {
         setOnlineUsers(users)
       })
       .on('presence', { event: 'join' }, ({ key }) => {
-        if (key !== currentUser) {
-          setOnlineUsers(prev => [...new Set([...prev, key])])
-        }
+        if (key !== currentUser) setOnlineUsers(prev => [...new Set([...prev, key])])
       })
       .on('presence', { event: 'leave' }, ({ key }) => {
         setOnlineUsers(prev => prev.filter(u => u !== key))
@@ -128,7 +125,6 @@ export default function StreamerDashboard() {
 
   const fetchPopup = async () => {
     const role = sessionStorage.getItem('role')
-    const username = sessionStorage.getItem('username') || ''
     if (role === 'manager') return
     const { data } = await supabase.from('popups').select('content, is_marquee').eq('target', 'streamer').eq('is_active', true).order('created_at', { ascending: false }).limit(1)
     if (data && data.length > 0) {
@@ -156,7 +152,6 @@ export default function StreamerDashboard() {
 
   return (
     <div className={`min-h-screen ${lightMode ? 'bg-gray-100 text-gray-900' : 'bg-gray-950 text-white'}`}>
-      {showCoinPopup && <CoinMemoPopup lightMode={lightMode} onClose={() => setShowCoinPopup(false)} />}
       {showAdminPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
           <div className={`rounded-2xl p-6 max-w-sm w-full mx-4 shadow-xl ${lightMode ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'}`}>
@@ -172,7 +167,7 @@ export default function StreamerDashboard() {
       )}
       <header className={`border-b px-6 py-4 flex items-center justify-between ${lightMode ? 'bg-white border-gray-200' : 'bg-gray-900 border-gray-800'}`}>
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold">스유리 숙제</h1>
+          <h1 className="text-xl font-bold">주하 숙제</h1>
           {isAdmin && onlineUsers.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               {onlineUsers.map(u => (
@@ -216,6 +211,7 @@ export default function StreamerDashboard() {
         </div>
       )}
       <main className="max-w-screen-xl mx-auto w-full px-4 sm:px-6 py-6">
+        <div className={activeTab === 'schedule' ? '' : 'hidden'}><ScheduleTab lightMode={lightMode} /></div>
         <div className={activeTab === 'gaenban' ? '' : 'hidden'}><GaenbanTab darkMode={true} lightMode={lightMode} /></div>
         <div className={activeTab === 'sunicon' ? '' : 'hidden'}><SuniconTab darkMode={true} lightMode={lightMode} onGoToDopamine={(key) => { setActiveTab('dopamine'); localStorage.setItem('activeTab', 'dopamine'); localStorage.setItem('dopamine_selectedRound', key) }} /></div>
         <div className={activeTab === 'dopamine' ? '' : 'hidden'}><DopamineTabStandalone lightMode={lightMode} key={activeTab === 'dopamine' ? localStorage.getItem('dopamine_selectedRound') || 'default' : 'hidden'} /></div>
@@ -242,67 +238,12 @@ export default function StreamerDashboard() {
   )
 }
 
-function CoinMemoPopup({ lightMode, onClose }: { lightMode: boolean, onClose: () => void }) {
-  const [coinMemo, setCoinMemo] = useState('')
-  const [coinMemoId, setCoinMemoId] = useState<string | null>(null)
-  const [coinSaved, setCoinSaved] = useState(false)
-  const lm = lightMode
-  const card = lm ? 'bg-white text-gray-900' : 'bg-gray-900 text-white'
-  const input = lm ? 'bg-white border border-gray-300 text-gray-900' : 'bg-gray-800 text-white'
-  const btn = lm ? 'bg-gray-100 hover:bg-gray-200 text-gray-700' : 'bg-gray-800 hover:bg-gray-700'
-
-  useEffect(() => {
-    supabase.from('coin_memo').select('*').limit(1).then(({ data }) => {
-      if (data && data.length > 0) { setCoinMemo(data[0].content || ''); setCoinMemoId(data[0].id) }
-    })
-  }, [])
-
-  const saveCoinMemo = async () => {
-    if (coinMemoId) {
-      await supabase.from('coin_memo').update({ content: coinMemo, updated_at: new Date().toISOString() }).eq('id', coinMemoId)
-    } else {
-      const { data } = await supabase.from('coin_memo').insert({ content: coinMemo }).select().single()
-      if (data) setCoinMemoId(data.id)
-    }
-    setCoinSaved(true)
-    setTimeout(() => setCoinSaved(false), 3000)
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-      <div className={`${card} rounded-2xl p-5 w-full max-w-sm shadow-xl`}>
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-            <h2 className="text-base font-bold">메모장</h2>
-          </div>
-          <button onClick={onClose} className={`text-lg leading-none ${lm ? 'text-gray-400 hover:text-gray-700' : 'text-gray-500 hover:text-white'}`}>✕</button>
-        </div>
-        <textarea
-          value={coinMemo}
-          onChange={e => setCoinMemo(e.target.value)}
-          placeholder="메모를 입력하세요..."
-          rows={10}
-          className={`w-full rounded-lg px-3 py-2 text-sm outline-none resize-none ${input}`}
-        />
-        {coinSaved && <p className="text-green-400 text-xs mt-2 text-center">✅ 저장됐어요!</p>}
-        <div className="flex gap-2 mt-3">
-          <button onClick={saveCoinMemo} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg text-sm">저장</button>
-          <button onClick={onClose} className={`flex-1 py-2 rounded-lg text-sm ${btn}`}>닫기</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function ScrollToTop() {
   const [visible, setVisible] = useState(false)
   const [bottom, setBottom] = useState(32)
 
   useEffect(() => {
-    const onScroll = () => {
-      setVisible(window.scrollY > 200)
-    }
+    const onScroll = () => { setVisible(window.scrollY > 200) }
     window.addEventListener('scroll', onScroll)
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
@@ -2224,31 +2165,27 @@ const activeKey =
 
 function ChatPopup({ showChat, setShowChat, lightMode, unreadCount, markAsRead }: { showChat: boolean, setShowChat: (v: boolean) => void, lightMode: boolean, unreadCount: number, markAsRead: () => void }) {
   const [messages, setMessages] = useState<any[]>([])
-  const [guestMessages, setGuestMessages] = useState<any[]>([])
   const [content, setContent] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [selectedMsgs, setSelectedMsgs] = useState<string[]>([])
   const [selectMode, setSelectMode] = useState(false)
   const [targetUser, setTargetUser] = useState<string>('all')
   const [users, setUsers] = useState<string[]>([])
-  const [guestUsers, setGuestUsers] = useState<string[]>([])
-  const [activeTab, setActiveTab] = useState<'member' | 'guest'>('member')
-  const [guestTargetUser, setGuestTargetUser] = useState<string>('all')
   const fileRef = useRef<HTMLInputElement>(null)
   const msgContainerRef = useRef<HTMLDivElement>(null)
- const [isAdmin, setIsAdmin] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const isAtBottomRef = useRef(true)
+
   useEffect(() => {
     setIsAdmin(sessionStorage.getItem('role') === 'admin' || sessionStorage.getItem('username') === '관리자')
   }, [])
+
   const lm = lightMode
   const card = lm ? 'bg-white text-gray-900' : 'bg-gray-900'
   const subText = lm ? 'text-gray-500' : 'text-gray-400'
   const input = lm ? 'bg-gray-100 border border-gray-200 text-gray-900' : 'bg-gray-800 text-white'
   const btn = lm ? 'bg-gray-200 hover:bg-gray-300 text-gray-700' : 'bg-gray-800 hover:bg-gray-700'
 
-const isAtBottomRef = useRef(true)
-
-  // 스크롤 위치 감지
   useEffect(() => {
     const container = msgContainerRef.current
     if (!container) return
@@ -2259,7 +2196,6 @@ const isAtBottomRef = useRef(true)
     return () => container.removeEventListener('scroll', handleScroll)
   }, [showChat])
 
-  // 팝업 열 때 마지막 채팅으로
   useEffect(() => {
     if (showChat) {
       fetchMessages().then(() => {
@@ -2268,24 +2204,10 @@ const isAtBottomRef = useRef(true)
           isAtBottomRef.current = true
         }
       })
-      if (isAdmin) {
-        fetchUsers()
-        fetchGuestUsers()
-        fetchGuestMessages()
-        const userChannel = supabase.channel('chat-users-sync')
-          .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, () => {
-            fetchUsers()
-          })
-          .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_guest_messages' }, () => {
-            fetchGuestUsers()
-          })
-          .subscribe()
-        return () => { supabase.removeChannel(userChannel) }
-      }
+      if (isAdmin) fetchUsers()
     }
   }, [showChat])
 
-  // 채팅 전송 후 맨 아래로 (내가 스크롤 올린 경우엔 X)
   useEffect(() => {
     if (isAtBottomRef.current && msgContainerRef.current) {
       msgContainerRef.current.scrollTop = msgContainerRef.current.scrollHeight
@@ -2293,17 +2215,8 @@ const isAtBottomRef = useRef(true)
   }, [messages])
 
   useEffect(() => {
-    if (isAtBottomRef.current && msgContainerRef.current) {
-      msgContainerRef.current.scrollTop = msgContainerRef.current.scrollHeight
-    }
-  }, [guestMessages])
-  
-  useEffect(() => {
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        fetchMessages()
-        fetchGuestMessages()
-      }
+      if (document.visibilityState === 'visible') fetchMessages()
     }
     document.addEventListener('visibilitychange', handleVisibility)
     return () => document.removeEventListener('visibilitychange', handleVisibility)
@@ -2316,7 +2229,7 @@ const isAtBottomRef = useRef(true)
         if (data) {
           const username = sessionStorage.getItem('username') || 'streamer'
           const isAdminUser = sessionStorage.getItem('role') === 'admin' || username === '관리자'
-          const filtered = isAdminUser ? data : data.filter((m: any) => 
+          const filtered = isAdminUser ? data : data.filter((m: any) =>
             !m.target || m.target === username || m.sender === username
           )
           setMessages(filtered)
@@ -2325,32 +2238,16 @@ const isAtBottomRef = useRef(true)
         if (isAdminNow) fetchUsers()
       })
       .subscribe()
-
-    const guestChannel = supabase.channel('chat-popup-guest-messages-' + Math.random().toString(36).slice(2))
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_guest_messages' }, async () => {
-        const { data } = await supabase.from('chat_guest_messages').select('*').order('created_at', { ascending: true })
-        if (data) setGuestMessages(data)
-        const isAdminNow = sessionStorage.getItem('role') === 'admin' || sessionStorage.getItem('username') === '관리자'
-        if (isAdminNow) fetchGuestUsers()
-      })
-      .subscribe()
-
-    return () => { supabase.removeChannel(channel); supabase.removeChannel(guestChannel) }
+    return () => { supabase.removeChannel(channel) }
   }, [])
 
   const fetchUsers = async () => {
     const { data: registeredUsers } = await supabase.from('users').select('username, role')
-    const { data: msgSenders } = await supabase.from('messages').select('sender').neq('sender', '관리자').neq('sender', 'admin').neq('sender', '지그미')
+    const { data: msgSenders } = await supabase.from('messages').select('sender').neq('sender', '관리자').neq('sender', 'admin')
     const registered = registeredUsers ? registeredUsers.filter((u: any) => u.role !== 'admin').map((u: any) => u.username) : []
     const senders = msgSenders ? msgSenders.map((m: any) => m.sender) : []
     const all = Array.from(new Set([...registered, ...senders]))
     setUsers(all)
-  }
-
-  const fetchGuestUsers = async () => {
-    const { data } = await supabase.from('chat_guest_messages').select('sender').neq('sender', '관리자')
-    const senders = data ? data.map((m: any) => m.sender) : []
-    setGuestUsers(Array.from(new Set(senders)))
   }
 
   const fetchMessages = async () => {
@@ -2365,11 +2262,6 @@ const isAtBottomRef = useRef(true)
     }
   }
 
-  const fetchGuestMessages = async () => {
-    const { data } = await supabase.from('chat_guest_messages').select('*').order('created_at', { ascending: true })
-    if (data) setGuestMessages(data)
-  }
-
   const handleSend = async () => {
     if (!content.trim() && !file) return
     let fileUrl = null; let fileName = null
@@ -2379,104 +2271,71 @@ const isAtBottomRef = useRef(true)
       const { error } = await supabase.storage.from('attachments').upload(path, file)
       if (!error) { const { data: urlData } = supabase.storage.from('attachments').getPublicUrl(path); fileUrl = urlData.publicUrl; fileName = file.name }
     }
-    // 관리자: 선택한 유저에게 / 일반유저: 자기한테 DM 온 게 있으면 자동으로 관리자에게만
     const username = sessionStorage.getItem('username') || 'streamer'
     let target = null
     if (isAdmin) {
       target = targetUser !== 'all' ? targetUser : null
     } else {
-      // 가장 최근에 받은 메시지가 DM이면 관리자에게만, 전체 메시지면 전체공개
-      const lastReceivedMsg = [...messages]
-        .reverse()
-        .find(m => m.sender === '관리자' || m.sender === 'admin')
-      if (lastReceivedMsg && lastReceivedMsg.target === username) {
-        target = '관리자'
-      }
+      const lastReceivedMsg = [...messages].reverse().find(m => m.sender === '관리자' || m.sender === 'admin')
+      if (lastReceivedMsg && lastReceivedMsg.target === username) target = '관리자'
     }
-    if (activeTab === 'guest' && isAdmin) {
-      const gTarget = guestTargetUser !== 'all' ? guestTargetUser : null
-      await supabase.from('chat_guest_messages').insert({ sender: '관리자', content: content || '', file_url: fileUrl, file_name: fileName, target: gTarget })
-      setContent(''); setFile(null); fetchGuestMessages()
-    } else {
-      await supabase.from('messages').insert({ sender: username, content: content || '', file_url: fileUrl, file_name: fileName, target })
-      setContent(''); setFile(null); fetchMessages()
-    }
+    await supabase.from('messages').insert({ sender: username, content: content || '', file_url: fileUrl, file_name: fileName, target })
+    setContent(''); setFile(null); fetchMessages()
   }
 
   const handleDeleteSelected = async () => {
     if (selectedMsgs.length === 0) return
-    if (activeTab === 'guest') {
-      await supabase.from('chat_guest_messages').delete().in('id', selectedMsgs)
-      setSelectedMsgs([]); fetchGuestMessages()
-    } else {
-      const toDelete = messages.filter(m => selectedMsgs.includes(m.id) && m.file_url)
-      for (const msg of toDelete) {
-        const path = msg.file_url.split('/object/public/attachments/')[1]
-        if (path) await supabase.storage.from('attachments').remove([decodeURIComponent(path)])
-      }
-      await supabase.from('messages').delete().in('id', selectedMsgs)
-      setSelectedMsgs([]); fetchMessages()
+    const toDelete = messages.filter(m => selectedMsgs.includes(m.id) && m.file_url)
+    for (const msg of toDelete) {
+      const path = msg.file_url.split('/object/public/attachments/')[1]
+      if (path) await supabase.storage.from('attachments').remove([decodeURIComponent(path)])
     }
+    await supabase.from('messages').delete().in('id', selectedMsgs)
+    setSelectedMsgs([]); fetchMessages()
   }
 
   const handleDeleteAll = async () => {
     if (!confirm('모든 채팅 내역을 삭제할까요?')) return
-    if (activeTab === 'guest') {
-      await supabase.from('chat_guest_messages').delete().neq('id', '00000000-0000-0000-0000-000000000000')
-      setSelectedMsgs([]); fetchGuestMessages()
-    } else {
-      const fileMsgs = messages.filter(m => m.file_url)
-      for (const msg of fileMsgs) {
-        const path = msg.file_url.split('/object/public/attachments/')[1]
-        if (path) await supabase.storage.from('attachments').remove([decodeURIComponent(path)])
-      }
-      await supabase.from('messages').delete().neq('id', '00000000-0000-0000-0000-000000000000')
-      setSelectedMsgs([]); fetchMessages()
+    const fileMsgs = messages.filter(m => m.file_url)
+    for (const msg of fileMsgs) {
+      const path = msg.file_url.split('/object/public/attachments/')[1]
+      if (path) await supabase.storage.from('attachments').remove([decodeURIComponent(path)])
     }
+    await supabase.from('messages').delete().neq('id', '00000000-0000-0000-0000-000000000000')
+    setSelectedMsgs([]); fetchMessages()
   }
 
   return (
     <>
-      {/* 플로팅 버튼 */}
-
-      {/* 채팅 팝업창 */}
       {showChat && (
         <div className={`fixed bottom-36 right-6 z-50 w-80 ${card} rounded-2xl shadow-2xl border ${lm ? 'border-gray-200' : 'border-gray-700'} flex flex-col`} style={{ height: '480px' }}>
-          {/* 헤더 */}
           <div className={`border-b ${lm ? 'border-gray-200' : 'border-gray-700'}`}>
             <div className="flex items-center justify-between px-4 py-3">
               <span className="font-bold text-sm">💬 TALK</span>
               <div className="flex items-center gap-2">
-              {isAdmin && (
-                <>
-                  {selectMode && selectedMsgs.length > 0 && (
-                    <button onClick={handleDeleteSelected} className="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded-lg">🗑 {selectedMsgs.length}개</button>
-                  )}
-                  <button onClick={() => { setSelectMode(!selectMode); setSelectedMsgs([]) }} className={`text-xs px-2 py-1 rounded-lg ${selectMode ? 'bg-blue-600 text-white' : btn}`}>
-                    {selectMode ? '취소' : '선택'}
-                  </button>
-                  {messages.length > 0 && (
-                    <button onClick={handleDeleteAll} className="text-xs bg-red-800 hover:bg-red-900 text-white px-2 py-1 rounded-lg">전체삭제</button>
-                  )}
-                </>
-              )}
-              <button onClick={() => setShowChat(false)} className={`${subText} hover:text-current text-lg leading-none`}>✕</button>
+                {isAdmin && (
+                  <>
+                    {selectMode && selectedMsgs.length > 0 && (
+                      <button onClick={handleDeleteSelected} className="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded-lg">🗑 {selectedMsgs.length}개</button>
+                    )}
+                    <button onClick={() => { setSelectMode(!selectMode); setSelectedMsgs([]) }} className={`text-xs px-2 py-1 rounded-lg ${selectMode ? 'bg-blue-600 text-white' : btn}`}>
+                      {selectMode ? '취소' : '선택'}
+                    </button>
+                    {messages.length > 0 && (
+                      <button onClick={handleDeleteAll} className="text-xs bg-red-800 hover:bg-red-900 text-white px-2 py-1 rounded-lg">전체삭제</button>
+                    )}
+                  </>
+                )}
+                <button onClick={() => setShowChat(false)} className={`${subText} hover:text-current text-lg leading-none`}>✕</button>
               </div>
             </div>
-            {isAdmin && (
-              <div className="flex px-4 pb-2 gap-2">
-                <button onClick={() => setActiveTab('member')} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition ${activeTab === 'member' ? 'bg-blue-600 text-white' : lm ? 'bg-gray-100 text-gray-600' : 'bg-gray-800 text-gray-400'}`}>사용자</button>
-                <button onClick={() => setActiveTab('guest')} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition ${activeTab === 'guest' ? 'bg-blue-600 text-white' : lm ? 'bg-gray-100 text-gray-600' : 'bg-gray-800 text-gray-400'}`}>게스트{guestUsers.length > 0 && <span className="ml-1 text-yellow-400">{guestUsers.length}</span>}</button>
-              </div>
-            )}
           </div>
 
-          {/* 메시지 영역 */}
           <div ref={msgContainerRef} className="flex-1 overflow-y-auto p-3">
-            {(activeTab === 'member' ? messages : guestMessages).length === 0 && <p className={`text-center ${subText} text-sm mt-10`}>아직 메시지가 없어요</p>}
+            {messages.length === 0 && <p className={`text-center ${subText} text-sm mt-10`}>아직 메시지가 없어요</p>}
             {(() => {
               let lastDate = ''
-              return (activeTab === 'member' ? messages : guestMessages).map((msg) => {
+              return messages.map((msg) => {
                 const msgDate = new Date(msg.created_at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
                 const showDate = msgDate !== lastDate
                 lastDate = msgDate
@@ -2512,22 +2371,12 @@ const isAtBottomRef = useRef(true)
             })()}
           </div>
 
-          {/* 입력 영역 */}
-          {isAdmin && activeTab === 'member' && (
+          {isAdmin && (
             <div className={`flex items-center gap-2 px-3 pt-2 text-xs ${lm ? 'text-gray-600' : 'text-gray-400'}`}>
               <span>받는사람:</span>
               <select value={targetUser} onChange={e => setTargetUser(e.target.value)} className={`flex-1 rounded-lg px-2 py-1 text-xs outline-none ${lm ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-white'}`}>
                 <option value="all">전체</option>
                 {users.filter(u => u !== '관리자').map(u => <option key={u} value={u}>{u}</option>)}
-              </select>
-            </div>
-          )}
-          {isAdmin && activeTab === 'guest' && (
-            <div className={`flex items-center gap-2 px-3 pt-2 text-xs ${lm ? 'text-gray-600' : 'text-gray-400'}`}>
-              <span>받는사람:</span>
-              <select value={guestTargetUser} onChange={e => setGuestTargetUser(e.target.value)} className={`flex-1 rounded-lg px-2 py-1 text-xs outline-none ${lm ? 'bg-gray-100 text-gray-900' : 'bg-gray-800 text-white'}`}>
-                <option value="all">전체</option>
-                {guestUsers.map(u => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
           )}
